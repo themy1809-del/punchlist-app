@@ -373,7 +373,7 @@ select{font-family:inherit}
 .note{font-size:12px;margin-top:12px;color:#7b8fa6}
 /* trang con: thanh tiêu đề gọn */
 .pagew header{padding:calc(8px + env(safe-area-inset-top,0)) 12px 8px;gap:8px}
-#report header,#dash header,#closeList header,#bulk header{flex-wrap:nowrap}
+#report header,#dash header,#closeList header{flex-wrap:nowrap}
 .pagew header h2{font-size:15px;min-width:0;line-height:1.35}
 .pagew header button{min-height:40px;padding:8px 12px;font-size:14px;flex:0 0 auto;font-family:inherit}
 .pagew header button.back{width:40px;padding:0;font-size:24px;line-height:1}
@@ -741,32 +741,6 @@ body:has(#form:not(.hide)) #rotBtn,body:has(#form:not(.hide)) #torchBtn{display:
   <div class="plist" id="closeBody"><p style="color:#9fb3c8">⏳ Đang tải danh sách…</p></div>
 </section>
 
-<!-- ============ ĐÓNG HÀNG LOẠT BẰNG ẢNH ============ -->
-<section id="bulk" class="pagew hide">
-  <header>
-    <button class="back" onclick="hideBulk()" title="Quay lại" aria-label="Quay lại">‹</button>
-    <h2>🖼 Đóng hàng loạt</h2>
-    <button style="background:#0b74de" onclick="loadOpenListBulk()">🔄 Mục mở</button>
-  </header>
-  <p class="note" style="margin:8px 0">Chọn ảnh nghiệm thu từ máy → bấm vào từng ảnh để gán mục đang mở, hoặc 🤖 AI tự khớp theo mã part trên ảnh. Một mục nhận được nhiều ảnh.</p>
-  <div class="row3" style="margin-bottom:10px">
-    <button class="act3" style="background:#15803d" onclick="document.getElementById('bulkFile').click()">➕ Chọn ảnh</button>
-    <button class="act3" id="bulkAiBtn" onclick="bulkAi()">🤖 AI tự khớp</button>
-  </div>
-  <div id="bulkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
-  <button class="act2" id="bulkSend" style="background:#16a34a;margin-top:12px;width:100%" onclick="bulkClose()">✅ ĐÓNG CÁC MỤC ĐÃ GÁN</button>
-  <div id="bulkPick" class="hide" style="position:fixed;inset:0;background:#000a;z-index:60;overflow:auto;padding:16px">
-    <div style="max-width:560px;margin:0 auto;background:#0f1b2d;border:1px solid #2b3b52;border-radius:14px;padding:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <b style="color:#fff">Gán ảnh vào mục</b><button onclick="bulkPickHide()" style="background:#3f4a5c;border:0;color:#fff;border-radius:8px;padding:6px 12px">Đóng</button>
-      </div>
-      <div class="plist" id="bulkPickList"></div>
-    </div>
-  </div>
-  <input type="file" id="bulkFile" accept="image/*" multiple hidden>
-  <input type="file" id="addPhotoFile" accept="image/*" multiple hidden>
-</section>
-
 <!-- ============ XEM BÁO CÁO NHÁP ============ -->
 <section id="report" class="pagew hide">
   <header>
@@ -826,6 +800,7 @@ body:has(#form:not(.hide)) #rotBtn,body:has(#form:not(.hide)) #torchBtn{display:
   <div class="plist" id="queueBody"></div>
 </section>
 
+<input type="file" id="addPhotoFile" accept="image/*" multiple hidden>
 <div id="toast"></div>
 <datalist id="partList"></datalist>
 
@@ -867,6 +842,11 @@ function idbDel(st,id){try{DB&&DB.transaction(st,'readwrite').objectStore(st).de
 function idbGet(st,id){return new Promise(res=>{try{const q=DB.transaction(st).objectStore(st).get(id);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null);}catch(e){res(null);}})}
 function idbAll(st){return new Promise(res=>{try{const q=DB.transaction(st).objectStore(st).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([]);}catch(e){res([]);}})}
 async function idbPatch(st,id,f){const r=await idbGet(st,id);if(r){Object.assign(r,f);await idbPut(st,r);}}
+// pl-v60: mục ĐÃ lên Sheet → bỏ ảnh gốc trong máy, chỉ giữ ảnh thu nhỏ (app mở nhanh, đỡ đầy máy).
+// Chỉ bỏ khi (a) đã THẤY mục trên Sheet, hoặc (b) đã gửi xong quá 2 ngày. Mục chưa gửi / gửi lỗi / mục đánh dấu "xong trên máy" (ảnh chưa hề gửi) KHÔNG bao giờ bị đụng.
+const SLIM_AFTER=2*864e5;
+function slimDue(e){return !!(e&&e.up&&!e.localDone&&(e.seen===true||Date.now()-((e.resp&&e.resp.at)||e.t||0)>SLIM_AFTER)&&(e.photos||[]).some(p=>p&&p.b64));}
+async function slimEntry(id){try{const r=await idbGet('entries',id);if(slimDue(r)){r.photos=(r.photos||[]).map(p=>({tb:p.tb}));await idbPut('entries',r);}}catch(e){}}
 
 // entries trong RAM: KHÔNG giữ b64 gốc (chỉ thumbnail) — nhẹ máy
 let entries=[];
@@ -874,6 +854,7 @@ async function loadEntries(){
   const all=await idbAll('entries');
   all.sort((a,b)=>(b.t||0)-(a.t||0));
   entries=all.map(e=>{const m=Object.assign({},e);m.photos=(e.photos||[]).map(p=>({tb:p.tb}));return m;});
+  try{all.filter(slimDue).forEach(e=>{idbPut('entries',Object.assign({},e,{photos:(e.photos||[]).map(p=>({tb:p.tb}))}));});}catch(e){}   // pl-v60
   updPend();
 }
 
@@ -1461,7 +1442,7 @@ function onProjChange(){
 // pl-v55: dọn trạng thái khi đổi dự án — không bao giờ hiện / đóng / xoá nhầm mục của dự án khác
 function resetProjectState(){
   const capturing=draft.length>0||!$('cam').classList.contains('hide')||!$('form').classList.contains('hide');
-  openItems=[];rpItems=[];dupItems=[];BULK=[];ADD_TARGET=null;if(!capturing){TARGET=null;DRAFT_PROJ='';}
+  openItems=[];rpItems=[];dupItems=[];ADD_TARGET=null;if(!capturing){TARGET=null;DRAFT_PROJ='';}
   rpPage=1;RP_PENDIMG=0;RP_CACHED_AT=0;
   try{$('closeBody').innerHTML='';$('reportBody').innerHTML='';}catch(e){}
   try{$('rpSec').innerHTML='<option value="">Mọi section</option>';$('rpSec').value='';$('rpQ').value='';
@@ -1734,8 +1715,9 @@ function queueEntry(o){
   // pl-v47: ghi nhớ DỰ ÁN + NGƯỜI lúc CHỤP (không lấy lúc gửi — đổi dự án khi còn hàng chờ không làm ghi nhầm tab)
   const f0=Object.assign({},o.fields,{_proj:proj,_user:($('iUser').value||'').trim()});
   const rec={id:id,t:Date.now(),type:o.type,fields:f0,photos:draft.slice(),up:0,tries:0,lastError:'',resp:null};
-  idbPut('entries',rec).then(ok=>{if(!ok)alert('⚠️ KHÔNG lưu được mục này vào bộ nhớ máy (máy đầy / chế độ ẩn danh).\nĐừng tắt app cho tới khi mục báo ✅ đã lên Sheet.');});
   const m=Object.assign({},rec);m.photos=rec.photos.map(p=>({tb:p.tb}));
+  m._mem=rec;   // pl-v60: giữ bản đầy đủ trong RAM tới khi máy lưu xong — máy không lưu được thì vẫn gửi từ bản này
+  idbPut('entries',rec).then(ok=>{if(ok)delete m._mem;else alert('⚠️ KHÔNG lưu được mục này vào bộ nhớ máy (máy đầy / chế độ ẩn danh).\nApp vẫn gửi mục này khi có mạng — ĐỪNG tắt app cho tới khi mục báo ✅ đã lên Sheet.');});
   entries.unshift(m);
   draft=[];dfClear();
   if(NOPHOTO&&o.type==='simple'){
@@ -1839,7 +1821,7 @@ async function _pumpCore(manual){
       if(!manual&&over&&Date.now()<(m.nextTry||0))continue;   // pl-v53: hỏng 5 lần → 10 phút sau tự thử lại
       if(manual)m.tries=0;else if(over)m.tries=MAX_TRIES-1;   // thử lại 1 lần; hỏng nữa → hẹn 10 phút tiếp
       try{
-        const full=await idbGet('entries',m.id);
+        const full=(await idbGet('entries',m.id))||m._mem;   // pl-v60: máy không lưu được → gửi từ bản trong RAM
         if(!full){continue;}
         if(full.up){m.up=1;m.resp=full.resp||m.resp;continue;}   // pl-v58: cua so khac da gui xong muc nay → khong gui lai
         const imgs=(full.photos||[]).map(p=>p.b64).filter(Boolean);
@@ -1888,6 +1870,7 @@ async function _pumpCore(manual){
         // pl-v53: punchSimple trả "id" (không phải punchId) + giữ lỗi tab đơn giản (không còn "nửa thành công" im lặng)
         m.up=1;m.resp={itemNo:d.itemNo||(d.no?('No.'+d.no):'')||m.fields.itemNo||'',punchId:d.punchId||d.id||'',simpleError:d.simpleError||'',at:Date.now()};m.lastError='';
         await idbPatch('entries',m.id,{up:1,resp:m.resp,lastError:''});
+        delete m._mem;
         okN++;
         if(m.type==='close'){try{   // pl-v55: bỏ mục vừa đóng khỏi danh sách mở của ĐÚNG dự án của mục
             const pid=full.fields.punchId,ck='pl_openCache_'+proj0;
@@ -1960,7 +1943,7 @@ async function verifySent(items,proj){
       if(Date.now()-(m.t||0)>=7*864e5)continue;
       const seen=set.has(String(m.resp.punchId));
       if(!seen&&m.resp.at&&Date.now()-m.resp.at<120000)continue;   // vừa gửi xong: danh sách có thể đọc TRƯỚC lúc ghi → chưa kết luận
-      if(m.seen!==seen){m.seen=seen;ch=true;await idbPatch('entries',m.id,{seen:seen});}
+      if(m.seen!==seen){m.seen=seen;ch=true;await idbPatch('entries',m.id,{seen:seen});if(seen)await slimEntry(m.id);}   // pl-v60
     }
     if(ch&&!$('queue').classList.contains('hide'))renderQueue();
   }catch(e){}
@@ -2044,135 +2027,7 @@ function pickCloseGalT(it){
   document.getElementById('galFile').click();
 }
 
-// ====== V32 — ĐÓNG HÀNG LOẠT BẰNG ẢNH (gán tay + AI tự khớp theo mã part) ======
-let BULK=[];            // [{b64,tb,mb,punchId,itemNo,ai}]
-let _bulkPickIdx=-1;
-function openBulk(){
-  $('setup').classList.add('hide');
-  $('bulk').classList.remove('hide');
-  loadOpenListBulk();
-  renderBulk();
-}
-function hideBulk(){
-  if(BULK.length&&!confirm('Rời màn này sẽ bỏ '+BULK.length+' ảnh đã chọn?'))return;
-  BULK=[];$('bulk').classList.add('hide');$('setup').classList.remove('hide');
-}
-async function loadOpenListBulk(){
-  const p=appProj();
-  if(openItems._proj&&!sameProj(openItems._proj,p))openItems=[];
-  try{const c=JSON.parse(localStorage.getItem('pl_openCache_'+p)||'null');if(c&&c.length&&!openItems.length)openItems=stampP(c,p);}catch(e){}
-  renderBulk();
-  try{
-    const r=await projPost({action:'listOpenPunch'},p),d=r.d;   // pl-v55
-    if(d.ok){const items=d.items||[];try{localStorage.setItem('pl_openCache_'+r.p,JSON.stringify(items));}catch(e){}
-      if(r.stale)return;openItems=stampP(items,r.p);}
-  }catch(e){toast('Không tải mới được danh sách mục mở');}
-  renderBulk();
-}
-$('bulkFile').addEventListener('change',async e=>{
-  const files=[...(e.target.files||[])];e.target.value='';
-  let added=0;
-  for(const f of files){
-    if(BULK.length>=30){toast('Tối đa 30 ảnh mỗi đợt');break;}
-    try{
-      let img;try{img=await createImageBitmap(f,{imageOrientation:'from-image'});}catch(_){img=await createImageBitmap(f);}
-      const sc=Math.min(1,PHOTO_MAX/Math.max(img.width,img.height));
-      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      const ts=300/Math.max(c.width,c.height);
-      const tc=document.createElement('canvas');tc.width=Math.max(1,Math.round(c.width*ts));tc.height=Math.max(1,Math.round(c.height*ts));
-      tc.getContext('2d').drawImage(c,0,0,tc.width,tc.height);
-      const ms=Math.min(1,900/Math.max(c.width,c.height));
-      const mc=document.createElement('canvas');mc.width=Math.max(1,Math.round(c.width*ms));mc.height=Math.max(1,Math.round(c.height*ms));
-      mc.getContext('2d').drawImage(c,0,0,mc.width,mc.height);
-      const _r=await Promise.all([canvasToB64(c,PHOTO_Q),canvasToB64(tc,0.6),canvasToB64(mc,0.6)]);
-      BULK.push({b64:_r[0],tb:_r[1],mb:_r[2],punchId:'',itemNo:'',ai:false});added++;
-    }catch(err){toast('⚠️ Không đọc được 1 ảnh');}
-  }
-  if(added){toast('✓ Đã thêm '+added+' ảnh — bấm vào ảnh để gán mục');renderBulk();}
-});
-function renderBulk(){
-  const g=$('bulkGrid');if(!g)return;
-  if(!BULK.length)g.innerHTML='<p style="color:#9fb3c8;grid-column:1/-1">Chưa có ảnh — bấm ➕ Chọn ảnh.</p>';
-  else g.innerHTML=BULK.map((p,i)=>
-    '<div onclick="bulkPickShow('+i+')" style="position:relative;border-radius:10px;overflow:hidden;border:2px solid '+(p.punchId?'#16a34a':'#b45309')+';cursor:pointer">'+
-    '<img alt="Ảnh" src="data:image/jpeg;base64,'+p.tb+'" style="width:100%;height:110px;object-fit:cover;display:block">'+
-    '<span style="position:absolute;left:0;right:0;bottom:0;background:#000b;color:#fff;font-size:12px;font-weight:700;padding:3px 6px">'+
-    (p.punchId?((p.ai?'🤖 ':'')+esc(p.itemNo)):'⬜ chưa gán')+'</span>'+
-    '<span onclick="event.stopPropagation();bulkDel('+i+')" style="position:absolute;top:2px;right:2px;background:#000b;color:#fff;border-radius:8px;padding:2px 7px">✕</span>'+
-    '</div>').join('');
-  const nIt=new Set(BULK.filter(p=>p.punchId).map(p=>p.punchId)).size;
-  const nPh=BULK.filter(p=>p.punchId).length;
-  const b=$('bulkSend');if(!b)return;
-  b.textContent=nIt?('✅ ĐÓNG '+nIt+' MỤC ('+nPh+'/'+BULK.length+' ảnh đã gán)'):'✅ ĐÓNG CÁC MỤC ĐÃ GÁN';
-  b.style.opacity=nIt?'1':'0.5';
-}
-function bulkDel(i){BULK.splice(i,1);renderBulk();}
-function bulkPickShow(i){
-  _bulkPickIdx=i;
-  const L=$('bulkPickList');
-  if(!openItems.length)L.innerHTML='<p style="color:#9fb3c8">Chưa tải được mục đang mở — bấm 🔄 Mục mở.</p>';
-  else L.innerHTML='<div class="pitem" onclick="bulkAssign(-1)" style="cursor:pointer"><div class="tt">⬜ Bỏ gán ảnh này</div></div>'+
-    openItems.map((it,j)=>
-    '<div class="pitem" onclick="bulkAssign('+j+')" style="cursor:pointer">'+
-    '<div class="tt">'+esc(it.itemNo)+(it.vendor?' <span style="font-weight:400;font-size:13px;color:#9fb3c8">· '+esc(it.vendor)+'</span>':'')+'</div>'+
-    '<div class="desc">'+esc((it.description||'').slice(0,90))+'</div></div>').join('');
-  $('bulkPick').classList.remove('hide');
-}
-function bulkPickHide(){$('bulkPick').classList.add('hide');}
-function bulkAssign(j){
-  const p=BULK[_bulkPickIdx];if(!p)return;
-  if(j<0){p.punchId='';p.itemNo='';p.ai=false;}
-  else{const it=openItems[j];if(!it)return;p.punchId=it.punchId;p.itemNo=it.itemNo;p.ai=false;p._proj=openItems._proj||appProj();}
-  bulkPickHide();renderBulk();
-}
-async function bulkAi(){
-  if(!BULK.length){toast('Chọn ảnh trước đã');return;}
-  const idx=BULK.map((p,i)=>p.punchId?-1:i).filter(i=>i>=0);
-  if(!idx.length){toast('Mọi ảnh đã gán rồi');return;}
-  if(!openItems.length)await loadOpenListBulk();
-  const btn=$('bulkAiBtn');btn.disabled=true;btn.textContent='🤖 Đang đọc ảnh…';
-  try{
-    let aiOff=false;
-    for(let s0=0;s0<idx.length;s0+=8){
-      const chunk=idx.slice(s0,s0+8);
-      const d=await post({action:'punchMatch',images:chunk.map(i=>BULK[i].mb||BULK[i].b64),proj:openItems._proj||appProj()});   // pl-v55: khớp trong ĐÚNG dự án của danh sách mở
-      if(!d.ok)throw new Error(d.error||'máy chủ');
-      if(!d.ai){aiOff=true;break;}
-      (d.matches||[]).forEach((m,k)=>{
-        const p=BULK[chunk[k]];
-        if(p&&m&&m.punchId){p.punchId=m.punchId;p.itemNo=m.itemNo;p.ai=true;p._proj=openItems._proj||appProj();}
-      });
-      renderBulk();
-    }
-    if(aiOff)toast('🤖 AI chưa bật trên máy chủ (chưa dán Gemini key) — gán tay nhé');
-    else{
-      const left=BULK.filter(p=>!p.punchId).length;
-      toast(left?('AI khớp xong — còn '+left+' ảnh cần gán tay'):'🤖 AI đã khớp toàn bộ — kiểm tra lại rồi bấm ĐÓNG');
-    }
-  }catch(e){toast('❌ '+String(e.message||e));}
-  btn.disabled=false;btn.textContent='🤖 AI tự khớp';
-}
-function bulkClose(){
-  const byId={};
-  BULK.forEach(p=>{if(p.punchId){(byId[p.punchId]=byId[p.punchId]||{itemNo:p.itemNo,proj:p._proj||appProj(),photos:[]}).photos.push({b64:p.b64,tb:p.tb});}});
-  const ids=Object.keys(byId);
-  if(!ids.length){toast('Chưa gán ảnh nào vào mục');return;}
-  if(!confirm('Đóng '+ids.length+' mục (dự án '+byId[ids[0]].proj+') với '+BULK.filter(p=>p.punchId).length+' ảnh nghiệm thu?'))return;
-  ids.forEach(pid=>{
-    const g=byId[pid];
-    const id='e'+Date.now()+Math.random().toString(36).slice(2,6);
-    const rec={id:id,t:Date.now(),type:'close',fields:{punchId:pid,itemNo:g.itemNo,refDesc:'',actionText:'Đóng hàng loạt bằng ảnh nghiệm thu',result:'Accepted',_proj:g.proj,_user:($('iUser').value||'').trim()},photos:g.photos,up:0,tries:0,lastError:'',resp:null};
-    idbPut('entries',rec);
-    const m=Object.assign({},rec);m.photos=rec.photos.map(p=>({tb:p.tb}));
-    entries.unshift(m);
-  });
-  BULK=BULK.filter(p=>!p.punchId);
-  renderBulk();updPend();
-  toast('💾 Đã xếp '+ids.length+' mục vào hàng chờ — đang gửi…');
-  pump(true);
-  if(!BULK.length){$('bulk').classList.add('hide');$('setup').classList.remove('hide');}
-}
+// pl-v60: đã bỏ màn "Đóng hàng loạt bằng ảnh" (V32) — không còn nút nào mở màn này.
 
 // ====== HÀNG CHỜ / NHẬT KÝ ======
 function openQueue(){
@@ -2241,7 +2096,6 @@ function delEntryById(id){
   if(!confirm(msg))return;
   entries.splice(i,1);idbDel('entries',m.id);renderQueue();updPend();
 }
-function delEntry(i){const m=entries[i];if(m)delEntryById(m.id);}
 function cleanSent(){
   const sent=entries.filter(m=>m.up);
   if(!sent.length){alert('Chưa có mục nào đã gửi xong.');return;}
@@ -3220,7 +3074,7 @@ if('serviceWorker' in navigator){
     setInterval(()=>{if(document.visibilityState==='visible')reg.update();},60000);   // pl-v58: app o nen thi khong hoi
   }).catch(()=>{});
 }
-const APP_VER='pl-v59-tuanh-BETA';
+const APP_VER='pl-v60-gonmay-BETA';
 try{const _vc=document.getElementById('verChip');if(_vc)_vc.textContent=APP_VER;}catch(e){}
 try{SRV_VER=localStorage.getItem('pl_srvVer')||'';}catch(e){}updSrvVer();   // pl-v53: hiện ngay bản máy chủ lần trước
 setTimeout(async()=>{
