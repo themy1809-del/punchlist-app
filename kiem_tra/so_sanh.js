@@ -24,7 +24,8 @@ async function run(base) {
   page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => d.accept());
   await page.route('**/*', (r) => { const u = r.request().url();
     if (u.includes('script.google.com')) { let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) { }
-      if (!/^(plPing|plProjects|listCatalog|listSimple|dashAll|listOpenPunch)$/.test(b.action)) { const c = Object.assign({}, b); delete c.deviceId; delete c.reqId; delete c.id; delete c.t; delete c.sid; delete c.clientTs; sent.push(c); }
+      /* pl-v59: punchFixImg la lenh app TU goi de lay anh dan tay (co chu y, kiem rieng o kiem_v59.js) → khong tinh vao phep so */
+      if (!/^(plPing|plProjects|listCatalog|listSimple|dashAll|listOpenPunch|punchFixImg)$/.test(b.action)) { const c = Object.assign({}, b); delete c.deviceId; delete c.reqId; delete c.id; delete c.t; delete c.sid; delete c.clientTs; sent.push(c); }
       return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(reply(b)) }); }
     if (u.startsWith(base)) return r.continue(); return r.abort(); });
   await page.addInitScript(() => { try { if (!localStorage.getItem('pl_iUser')) { localStorage.setItem('pl_iUser', 'QC 1'); localStorage.setItem('pl_proj', 'BISON'); } } catch (e) { } window.print = () => { }; navigator.share = undefined; });

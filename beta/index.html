@@ -1488,6 +1488,7 @@ async function loadStats(){
     const items=cleanItems(d.items);statsSave(r.p,items);rpCacheSave(r.p,items);
     if(r.stale)return;
     rpItems=stampP(items,r.p);RP_CACHED_AT=0;updStats();verifySent(d.items,r.p);
+    autoFixImg(r.p,Number(d.pendingImgN)||0);   // pl-v59: tự lấy ảnh dán tay ngay từ trang chủ
   }catch(e){}
 }
 function secSort(a,b){const x=parseFloat(a),y=parseFloat(b);
@@ -2286,6 +2287,7 @@ async function loadReport(keepPage,quiet){
     if(r.stale)return;                              // đã đổi dự án → không đụng màn hình
     rpItems=stampP(items,r.p);RP_CACHED_AT=0;if(!keepPage)rpPage=1;   // pl-v52: thêm ảnh xong giữ nguyên trang đang xem
     RP_PENDIMG=Number(d.pendingImgN)||0;   // pl-v53: số mục có ảnh dán trên Sheet chưa lên Drive
+    autoFixImg(r.p,RP_PENDIMG);   // pl-v59: tự lấy
     verifySent(d.items,r.p);
     renderReport();
   }catch(e){
@@ -2334,7 +2336,7 @@ function renderReport(){
   const isAdm=!!document.querySelector('.rpbar.showAdm');
   box.innerHTML=(RP_CACHED_AT?('<div class="dupd">📦 (dữ liệu lưu trên máy '+hhmm(RP_CACHED_AT)+') — đang tải mới…</div>'):'')+   // pl-v55
   (pend?('<p style="color:#ffd23f">⏳ Còn '+pend+' mục đang gửi lên Sheet — bấm 🔄 sau vài giây để thấy đủ.</p>'):'')+
-  (RP_PENDIMG>0?('<div class="rpimg">🖼 '+RP_PENDIMG+' mục có ảnh dán chưa đồng bộ'+(isAdm?'<button onclick="fixPastedImg()">Lấy ảnh lên Drive</button>':' <span style="font-weight:400;color:#cbd5e1">(máy chủ tự lấy mỗi giờ · lấy ngay: ⋯ Thêm → ⚙️ Công cụ quản trị)</span>')+'</div>'):'')+
+  (RP_PENDIMG>0?('<div class="rpimg">🖼 '+RP_PENDIMG+' mục có ảnh dán chưa đồng bộ'+(isAdm?'<button onclick="fixPastedImg()">Lấy ảnh lên Drive</button>':' <span class="afiTxt" style="font-weight:400;color:#cbd5e1">'+afiTxt()+'</span>')+'</div>'):'')+
   list.map(x=>{const it=x.it,i=x.i;
     // pl-v57: thẻ gọn — ảnh TRƯỚC / SAU cạnh nhau, 1 nút chính, thao tác phụ trong nút ⋯
     const tImg=id=>'<img alt="Ảnh" loading="lazy" decoding="async" width="200" height="150" src="https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w200" onerror="this.style.display=\'none\'">';
@@ -2613,6 +2615,32 @@ async function openSheet(){
 }
 // pl-v45: ẢNH DÁN TAY trên Sheet (không có link Drive) → máy chủ (action punchFixImg, có sẵn từ V40) chép lên Drive
 // + ghi link vào cột link ảnh. Chỉ ghi ô link ĐANG TRỐNG, không xoá ảnh. Tab có thể tên "…-BISON" hoặc "… - BISON" → thử lần lượt.
+// pl-v59: TỰ lấy ảnh DÁN TAY trên Sheet lên Drive — không cần bấm nút. Máy chủ chỉ ghi link vào ô link đang TRỐNG (như nút tay).
+// Chạy khi máy chủ báo còn ảnh chưa đồng bộ; mỗi dự án tối đa 1 lần / 10 phút, mỗi lần tối đa 3 đợt.
+const AFI={busy:false,at:{},p:'',n:0};
+function afiTxt(){return AFI.busy?'(app đang tự lấy ảnh lên Drive…)':'(app tự lấy khi mở · lấy ngay: ⋯ Thêm → ⚙️ Công cụ quản trị)';}
+function afiNote(){try{document.querySelectorAll('.afiTxt').forEach(e=>{e.textContent=afiTxt();});}catch(e){}}
+async function autoFixImg(p,n){
+  AFI.p=p||'';AFI.n=Number(n)||0;
+  if(!(AFI.n>0)||AFI.busy||!p||!navigator.onLine||!srvHas('punchFixImgProj'))return;
+  const k=projKey(p),now=Date.now();
+  if(now-(AFI.at[k]||0)<600000)return;
+  AFI.busy=true;AFI.at[k]=now;afiNote();
+  let saved=0;
+  try{
+    for(let i=0;i<3;i++){
+      const d=await post({action:'punchFixImg',proj:p,useProj:1});
+      if(!d||!d.ok||d.running)break;
+      saved+=Number(d.saved)||0;
+      if(!d.partial)break;
+    }
+  }catch(e){}
+  AFI.busy=false;afiNote();
+  if(saved>0){
+    toast('✅ Đã tự lấy '+saved+' ảnh dán tay lên Drive');
+    if(sameProj(p,appProj())){if(!$('report').classList.contains('hide'))loadReport(true,true);else loadStats();}
+  }
+}
 async function fixPastedImg(){
   const p=appProj();
   if(!confirm('🖼 Lấy ảnh DÁN TAY trên Sheet (dự án '+p+') lên Drive?\n\n• Chỉ ghi link vào ô link ảnh đang TRỐNG\n• KHÔNG xoá ảnh, KHÔNG sửa dữ liệu khác\n• Nhiều ảnh có thể mất 1–5 phút; chưa xong thì bấm lại (dòng đã làm sẽ bỏ qua)'))return;
@@ -3192,7 +3220,7 @@ if('serviceWorker' in navigator){
     setInterval(()=>{if(document.visibilityState==='visible')reg.update();},60000);   // pl-v58: app o nen thi khong hoi
   }).catch(()=>{});
 }
-const APP_VER='pl-v58-tinhgon-BETA';
+const APP_VER='pl-v59-tuanh-BETA';
 try{const _vc=document.getElementById('verChip');if(_vc)_vc.textContent=APP_VER;}catch(e){}
 try{SRV_VER=localStorage.getItem('pl_srvVer')||'';}catch(e){}updSrvVer();   // pl-v53: hiện ngay bản máy chủ lần trước
 setTimeout(async()=>{
@@ -3245,7 +3273,7 @@ setTimeout(async()=>{
   setTimeout(()=>loadCatalog(false),800);
   // thống kê open/close trên màn hình đầu (tải nền, không chặn)
   setTimeout(loadStats,1500);   // pl-v55: chốt dự án lúc gọi (projPost)
-  setTimeout(srvPing,2000);   // pl-v53: hỏi bản máy chủ
+  setTimeout(()=>{srvPing().then(()=>autoFixImg(AFI.p,AFI.n)).catch(()=>{});},2000);   // pl-v53: hỏi bản máy chủ
 })();
 </script>
 <script id="uxpmico">/* pl-v58: doi emoji lam icon -> SVG net ngay tren DOM hien thi (cung co che voi dashboard QC). KHONG doi du lieu, chu chia se / xuat file / in PDF (#printBox), option, placeholder, hop thoai alert. */
