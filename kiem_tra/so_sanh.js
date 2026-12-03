@@ -45,7 +45,8 @@ async function run(base) {
   R.sum = await page.evaluate(() => dashSummary('BISON', DASH.BISON.items));
   await page.evaluate(() => hideDash());
   await page.evaluate(() => openCloseList()); await page.waitForTimeout(1200);
-  R.close = await page.evaluate(() => [...document.querySelectorAll('#closeBody .pitem')].map(e => e.innerText.replace(/[^\p{L}\p{N}\s.·—\/:>()-]/gu, '').replace(/\s+/g, ' ').trim()));
+  /* pl-v58: nhan 'DANG MO' tren man Loi dang mo da an co chu y (ca danh sach deu dang mo) → bo khoi phep so */
+  R.close = await page.evaluate(() => [...document.querySelectorAll('#closeBody .pitem')].map(e => e.innerText.replace(/ĐANG MỞ/g, '').replace(/[^\p{L}\p{N}\s.·—\/:>()-]/gu, '').replace(/\s+/g, ' ').trim()));
   await page.evaluate(() => hideCloseList());
   // ghi 1 muc khong anh, co dien phan "Xu ly"
   await page.evaluate(() => startNoPhoto()); await page.waitForTimeout(600);

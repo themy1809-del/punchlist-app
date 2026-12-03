@@ -29,8 +29,8 @@ function reply(b) {
 }
 const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="200" height="150" fill="${c}"/><path d="M0 110 L60 60 L110 100 L150 70 L200 120 V150 H0Z" fill="#0006"/></svg>`;
 (async () => {
-  const br = await chromium.launch();
-  const ctx = await br.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const br = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const ctx = await br.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, permissions: ['camera'] });
   const page = await ctx.newPage(); const errs = [];
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errs.push(m.text()); });
   page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
@@ -62,6 +62,13 @@ const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="
   await page.evaluate(() => { const b = document.querySelector('.cardMore'); if (b) b.click(); }); await shot('11_card_more');
   await page.evaluate(() => { document.querySelectorAll('.ovl').forEach(o => { if (o.id !== 'rpMore') o.remove(); }); const b = document.querySelector('[data-close]'); if (b) b.click(); }); await page.waitForTimeout(600); await shot('12_close_pick');
 
+  await page.evaluate(() => { document.querySelectorAll('.ovl').forEach(o => { if (o.id !== 'rpMore') o.remove(); }); hideReport(); });
+  page.on('dialog', d => d.accept());
+  await page.evaluate(() => startNoPhoto()); await page.waitForTimeout(400);
+  await page.evaluate(() => { document.getElementById('fSec').value = '16'; document.getElementById('fPart').value = 'TED1099'; document.getElementById('fSDesc').value = 'Mối hàn chưa mài nhẵn'; submitForm(); }); await page.waitForTimeout(2500);
+  await page.evaluate(() => { backToCam(); }); await page.waitForTimeout(400); await page.evaluate(() => openQueue()); await shot('13_queue_items');
+  await page.evaluate(() => hideQueue()); await page.evaluate(() => startSimple()); await page.waitForTimeout(2500); await shot('14_cam');
+  await page.evaluate(() => snap()); await page.waitForTimeout(1200); await page.evaluate(() => openForm()); await shot('15_form_photo');
   fs.writeFileSync(out + '/audit.json', JSON.stringify(REP, null, 1));
   REP.forEach(r => console.log(r.n, JSON.stringify(r.c), 'emoji', r.emoji.length, 'lt40', r.lt.length, r.hscroll ? 'HSCROLL' : ''));
   console.log('console errors:', errs.length, errs.slice(0, 8));

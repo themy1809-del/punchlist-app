@@ -522,6 +522,33 @@ button[style*="#16a34a"],button[style*="rgb(22, 163, 74)"],.rpbar .main,#doneBtn
 .dprow{min-height:40px}
 .dtab td{padding:10px 6px}
 .dcard h3{min-height:40px;margin-bottom:6px}
+/* ===== pl-v58 (lượt 2): một kiểu thẻ cho mọi màn, nhãn Trước/Sau nằm trên ảnh, đầu form 1 hàng ===== */
+.tile.t-close,.tile.t-rep,.tile.t-np,.tile.t-dash{background:#132133;border-color:#1f3651}
+.tile.t-close i{background:#16653466}.tile.t-rep i{background:#155e7566}.tile.t-np i{background:#33415599}.tile.t-dash i{background:#1e3a8a88}
+#statRow .stat,.dstats .stat{background:#132133;border-color:#1f3651}
+.pitem,.dcard,.dtab{background:#132133}
+.pitem,.dcard{border-color:#1f3651}
+.pitem.op{border-color:#1f3651}
+.pitem.cl{background:#0f1c2b;border-color:#1b2e45;opacity:1}
+.pitem.cl .desc{color:#b6c5d6}
+.ttP{color:#e2e8f0;font-size:14px;font-weight:700}
+.phCol{position:relative}
+.phCap{position:absolute;left:3px;top:3px;z-index:1;margin:0;padding:0 5px;border-radius:5px;background:#0b1220d9;font-size:11px;line-height:16px;pointer-events:none}
+.phRow{margin-top:6px}
+.pitem .mt.mrow{margin-top:4px}
+#closeList .bdg.bopen{display:none}
+#closeList .pitem .desc{margin-top:4px}
+#closeList .pitem .act{margin-top:8px}
+.rpFilt.oneQc #rpQc{display:none}
+.fhead{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.fhead h3{flex:1 1 100%;min-width:0;font-size:16px;display:flex;align-items:center;gap:6px}
+.fhead .sub2{order:1;flex:1 1 0;min-width:0;margin:0}
+.fhead .projChip{order:2;margin-top:0;flex:0 1 auto;max-width:45%}
+body:has(#form:not(.hide)) #rotBtn,body:has(#form:not(.hide)) #torchBtn{display:none!important}   /* nút nổi của camera không đè lên form */
+.fhead .sub2:empty{display:none}
+.hint{line-height:1.4}
+#form .box{border-color:#1f3651}
+.step{margin-top:12px;padding-top:10px}
 </style></head><body>
 
 <!-- ============ MÀN HÌNH ĐẦU ============ -->
@@ -1144,6 +1171,7 @@ function startSimple(){
   if(!($('iUser').value||'').trim()){alert('Nhập TÊN NGƯỜI KIỂM TRA trước.');return;}
   if(!draftGuard())return;
   MODE='simple';TARGET=null;draft=[];NOPHOTO=false;DRAFT_PROJ=appProj();dfSave();
+  $('fBack').textContent='‹ Chụp tiếp';   // pl-v58: sau khi dùng "Ghi không ảnh" nút này còn ghi nhầm "Xong — về trang chủ"
   enterCam();
 }
 // ====== GHI KHÔNG ẢNH — vào thẳng form, gửi xong Ở LẠI form để nhập mục tiếp (nhiều mục chữ liên tục) ======
@@ -3270,6 +3298,8 @@ chay();if(window.MutationObserver){var k=0;new MutationObserver(function(){clear
     if(form&&window.MutationObserver)new MutationObserver(function(){if(!form.classList.contains('hide'))sync();}).observe(form,{attributes:true,attributeFilter:['class']});
     sync();
   }
+  var qc=$('rpQc');
+  if(qc&&window.MutationObserver){var fq=function(){var b=qc.closest('.rpFilt');if(b)b.classList.toggle('oneQc',qc.options.length<=2&&!qc.value);};new MutationObserver(fq).observe(qc,{childList:true});fq();}
 })();
 </script>
 
