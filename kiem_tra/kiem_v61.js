@@ -1,0 +1,30 @@
+// node kiem_tra/kiem_v61.js <base>/ [thu_muc_anh] — pl-v61: thanh Section khi du an co RAT NHIEU section, ten dai (may chu gia)
+const { chromium } = require('playwright');
+const base = process.argv[2], out = process.argv[3];
+const names = []; for (let i = 1; i <= 20; i++) names.push(String(i)); names.push('19 -AH2', '20 -AH3', '34', '36', '37', '39', 'CONDENSATE TANK PLATFORM NO.1', 'CONDENSATE TANK PLATFORM NO.2', 'CONDENSATE TANK PLATFORM NO.2 , NO.3', 'S11', 's3', 'S3', 'S4,S5,S6', 'S7', 'S8', 'S9');
+const items = []; let n = 0; names.forEach((s, k) => { for (let j = 0; j < 3; j++) { n++; items.push({ no: n, sid: 'SP2612010900' + (100 + n), section: s, part: 'P' + n, description: 'Lỗi ' + n, status: (k % 4 === 0 && j === 0) ? 'Open' : 'Closed', photoIds: [] }); } });
+const nOpen = names.filter((s, k) => k % 4 === 0).length;
+(async () => { const br = await chromium.launch(); let fail = 0; const T = (n, ok, x) => { if (!ok) fail++; console.log((ok ? 'DAT  ' : 'FAIL ') + n + (x ? ' — ' + x : '')); };
+  for (const [W, H] of [[390, 844], [1900, 900]]) { const ctx = await br.newContext({ viewport: { width: W, height: H }, hasTouch: W < 900, isMobile: W < 900 }); const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.route('**/*', r => { const u = r.request().url(); if (u.includes('script.google.com')) { let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) { } let o = { ok: true };
+        if (b.action === 'plPing') o = { ok: true, server: 'V61', acts: ['plProjects'] }; else if (b.action === 'plProjects') o = { ok: true, projects: [{ name: 'BISON', tabFound: true }] };
+        else if (b.action === 'listCatalog') o = { ok: true, projects: ['BISON'], tree: { BISON: {} }, descs: [], descg: [] }; else if (b.action === 'listSimple') o = { ok: true, items };
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }); } if (u.startsWith(base)) return r.continue(); return r.abort(); });
+    await page.addInitScript(() => { try { if (!localStorage.getItem('pl_iUser')) { localStorage.setItem('pl_iUser', 'QC 1'); localStorage.setItem('pl_proj', 'BISON'); } } catch (e) { } });
+    await page.goto(base + 'index.html'); await page.waitForTimeout(2500); await page.evaluate(() => openReport()); await page.waitForTimeout(1500);
+    const m = () => page.evaluate(() => { const b = document.getElementById('rpSecBar'), r = b.getBoundingClientRect(); return { h: Math.round(r.height), sw: b.scrollWidth, cw: b.clientWidth, chips: b.querySelectorAll('button[data-s]').length - 1, tog: (b.querySelector('.tog') || {}).textContent || '', page: document.documentElement.scrollWidth <= innerWidth + 1, wide: Math.max(...[...b.querySelectorAll('button')].map(x => x.getBoundingClientRect().width)), title: document.getElementById('rpTitle').textContent }; });
+    let a = await m(); const tag = '[' + W + 'px] ';
+    T(tag + 'không còn kéo ngang: thanh vừa bề rộng màn hình', a.sw <= a.cw + 1 && a.page, JSON.stringify(a));
+    T(tag + 'mặc định chỉ hiện section còn lỗi mở (' + nOpen + '/' + names.length + ')', a.chips === nOpen && a.tog.indexOf(String(names.length - nOpen)) >= 0, a.chips + ' chip · nút: ' + a.tog);
+    T(tag + 'thanh thấp (≤ 140px), nút không rộng quá màn hình', a.h <= 140 && a.wide <= W, 'cao ' + a.h + ' · nút rộng nhất ' + Math.round(a.wide));
+    if (out) await page.screenshot({ path: out + '/sec_' + W + '_gon.png' });
+    await page.evaluate(() => document.querySelector('#rpSecBar .tog').click()); await page.waitForTimeout(300); let b = await m();
+    T(tag + 'bấm nút → hiện đủ ' + names.length + ' section, có nút Thu gọn', b.chips === names.length && /Thu gọn/.test(b.tog) && b.sw <= b.cw + 1, b.chips + ' chip');
+    if (out) await page.screenshot({ path: out + '/sec_' + W + '_du.png' });
+    await page.evaluate(() => { const x = [...document.querySelectorAll('#rpSecBar button[data-s]')].find(e => e.dataset.s === 'CONDENSATE TANK PLATFORM NO.2 , NO.3'); x.click(); }); await page.waitForTimeout(300);
+    const f = await page.evaluate(() => ({ t: document.getElementById('rpTitle').textContent, n: document.querySelectorAll('#reportBody .pitem').length, on: (document.querySelector('#rpSecBar button.on') || {}).dataset.s }));
+    T(tag + 'bấm section tên dài → lọc đúng 3 mục của section đó', f.n === 3 && f.on === 'CONDENSATE TANK PLATFORM NO.2 , NO.3' && /3\/\d+/.test(f.t), JSON.stringify(f));
+    await page.evaluate(() => { document.querySelector('#rpSecBar .tog').click(); }); await page.waitForTimeout(300); const c = await m();
+    T(tag + 'thu gọn lại vẫn giữ section đang lọc trên thanh', await page.evaluate(() => !!document.querySelector('#rpSecBar button.on[data-s^="CONDENSATE"]')), c.chips + ' chip');
+    T(tag + '0 lỗi JS', errs.length === 0, errs.join('|')); await ctx.close(); }
+  console.log(fail ? 'CO ' + fail + ' FAIL' : 'DAT HET'); await br.close(); process.exit(fail ? 1 : 0); })();

@@ -549,6 +549,25 @@ body:has(#form:not(.hide)) #rotBtn,body:has(#form:not(.hide)) #torchBtn{display:
 .hint{line-height:1.4}
 #form .box{border-color:#1f3651}
 .step{margin-top:12px;padding-top:10px}
+/* ===== pl-v61: thanh Section nhiều mục — xuống dòng, cắt tên dài, cuộn dọc trong khung thấp ===== */
+.secBar button{display:inline-flex;align-items:center;gap:5px;max-width:100%}
+.secBar .sn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:150px}
+.secBar small{white-space:nowrap;flex:0 0 auto}
+.secBar.wrap{flex-wrap:wrap;overflow-x:hidden;overflow-y:auto;max-height:98px;scrollbar-width:thin;padding-bottom:6px;align-content:flex-start}
+.secBar.wrap.full{max-height:42vh}
+.secBar.wrap button{min-height:36px;padding:4px 10px;font-size:12.5px}
+/* chip Section 1 tông trung tính: chấm màu nhỏ giữ nhận diện section, số lỗi mở màu vàng, section xong thì mờ, đang chọn = xanh */
+.secBar button.sc{background:#16263a;border:1px solid #2b425e;color:#e2e8f0;font-weight:600}
+.secBar button.sc .sd{flex:0 0 auto;width:8px;height:8px;border-radius:50%}
+.secBar button.sc small{color:#fbbf24;opacity:1;font-weight:700}
+.secBar button.sc.z{color:#94a3b8}.secBar button.sc.z small{color:#94a3b8;font-weight:600}.secBar button.sc.z .sd{opacity:.55}
+.secBar button.sc.on{background:#2563eb;border-color:#93c5fd;color:#fff;box-shadow:none}.secBar button.sc.on small{color:#fff}.secBar button.sc.on .sd{background:#fff!important;opacity:1}
+.secBar button.tog{background:transparent;border:1px dashed #3b5878;color:#7dd3fc}
+@media (min-width:900px){.secBar.wrap{max-height:132px}.secBar .sn{max-width:220px}}
+/* pl-v61: màn rộng — ảnh Trước / Sau nằm sát nhau (trước đây cột Sau bị đẩy ra giữa màn hình) */
+.phRow{gap:16px}
+.phCol{flex:0 1 auto}
+.rpimg button{white-space:nowrap}
 </style></head><body>
 
 <!-- ============ MÀN HÌNH ĐẦU ============ -->
@@ -2336,7 +2355,7 @@ function renderReport(){
   const isAdm=!!document.querySelector('.rpbar.showAdm');
   box.innerHTML=(RP_CACHED_AT?('<div class="dupd">📦 (dữ liệu lưu trên máy '+hhmm(RP_CACHED_AT)+') — đang tải mới…</div>'):'')+   // pl-v55
   (pend?('<p style="color:#ffd23f">⏳ Còn '+pend+' mục đang gửi lên Sheet — bấm 🔄 sau vài giây để thấy đủ.</p>'):'')+
-  (RP_PENDIMG>0?('<div class="rpimg">🖼 '+RP_PENDIMG+' mục có ảnh dán chưa đồng bộ'+(isAdm?'<button onclick="fixPastedImg()">Lấy ảnh lên Drive</button>':' <span class="afiTxt" style="font-weight:400;color:#cbd5e1">'+afiTxt()+'</span>')+'</div>'):'')+
+  (RP_PENDIMG>0?('<div class="rpimg">🖼 '+RP_PENDIMG+' mục có ảnh dán chưa đồng bộ'+(isAdm?'<button onclick="fixPastedImg()">Lấy ảnh lên Drive</button>':' <span class="afiTxt" style="font-weight:400;color:#cbd5e1">'+esc(afiTxt())+'</span><button type="button" onclick="afiDetail()">Chi tiết</button>')+'</div>'):'')+
   list.map(x=>{const it=x.it,i=x.i;
     // pl-v57: thẻ gọn — ảnh TRƯỚC / SAU cạnh nhau, 1 nút chính, thao tác phụ trong nút ⋯
     const tImg=id=>'<img alt="Ảnh" loading="lazy" decoding="async" width="200" height="150" src="https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w200" onerror="this.style.display=\'none\'">';
@@ -2539,11 +2558,19 @@ function renderSecBar(){
   const cur=$('rpSec').value,cnt={};
   rpItems.forEach(it=>{const s=String(it.section||'').trim();if(!s)return;if(!cnt[s])cnt[s]={t:0,m:0};cnt[s].t++;if(!isClosedSt(it.status))cnt[s].m++;});
   const secs=Object.keys(cnt).sort(secSort);
-  if(secs.length<2){bar.innerHTML='';return;}
+  if(secs.length<2){bar.innerHTML='';bar.classList.remove('wrap','full');return;}
+  // pl-v61: dự án NHIỀU section (>8) → xếp nhiều hàng, tên dài cắt gọn, mặc định chỉ hiện section CÒN LỖI MỞ (+ section đang lọc);
+  // section đã xong hết nằm sau nút "+ N section đã xong". Lọc / số liệu không đổi.
+  const many=secs.length>8,show=(many&&!SECBAR_ALL)?secs.filter(s=>cnt[s].m>0||s===cur):secs,hid=secs.length-show.length;
+  bar.classList.toggle('wrap',many);bar.classList.toggle('full',many&&SECBAR_ALL);
   bar.innerHTML='<button class="all'+(cur?'':' on')+'" data-s="">Tất cả</button>'
-    +secs.map(s=>'<button style="background:'+secDark(s)+'" class="'+(s===cur?'on':'')+'" data-s="'+esc(s).replace(/"/g,'&quot;')+'">Sec '+esc(s)+' <small>'+cnt[s].m+' mở</small></button>').join('');
-  bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('rpSec').value=b.dataset.s;rpPage=1;renderReport();});
+    +show.map(s=>'<button class="sc'+(s===cur?' on':'')+(cnt[s].m?'':' z')+'" data-s="'+esc(s)+'" title="Section '+esc(s)+'"><i class="sd" style="background:'+secDark(s)+'"></i><span class="sn">Sec '+esc(s)+'</span> <small>'+cnt[s].m+' mở</small></button>').join('')
+    +(many&&(hid>0||SECBAR_ALL)?'<button type="button" class="tog" data-tog="1">'+(SECBAR_ALL?'Thu gọn':'+ '+hid+' section đã xong')+'</button>':'');
+  bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(b.dataset.tog){SECBAR_ALL=!SECBAR_ALL;renderSecBar();return;}
+    $('rpSec').value=b.dataset.s;rpPage=1;renderReport();});
 }
+let SECBAR_ALL=false;
 // pl-v44: GỬI TÓM TẮT (Zalo / email / tin nhắn) — dạng chữ, người ngoài đọc hiểu
 function dashSummary(p,items){
   const d=dashStat(items),pct=d.t?Math.round(d.c*100/d.t):0,now=new Date(),pad=n=>String(n).padStart(2,'0');
@@ -2617,8 +2644,20 @@ async function openSheet(){
 // + ghi link vào cột link ảnh. Chỉ ghi ô link ĐANG TRỐNG, không xoá ảnh. Tab có thể tên "…-BISON" hoặc "… - BISON" → thử lần lượt.
 // pl-v59: TỰ lấy ảnh DÁN TAY trên Sheet lên Drive — không cần bấm nút. Máy chủ chỉ ghi link vào ô link đang TRỐNG (như nút tay).
 // Chạy khi máy chủ báo còn ảnh chưa đồng bộ; mỗi dự án tối đa 1 lần / 10 phút, mỗi lần tối đa 3 đợt.
-const AFI={busy:false,at:{},p:'',n:0};
-function afiTxt(){return AFI.busy?'(app đang tự lấy ảnh lên Drive…)':'(app tự lấy khi mở · lấy ngay: ⋯ Thêm → ⚙️ Công cụ quản trị)';}
+const AFI={busy:false,at:{},p:'',n:0,last:null};
+// pl-v61: tự lấy mà KHÔNG được ảnh nào → nói rõ máy chủ trả lời gì (trước đây im lặng, không biết vì sao)
+function afiWhy(){const L=AFI.last;if(!L)return '';return L.err||(L.failed&&L.failed.length?String(L.failed[0]):'')||(L.partial?'máy chủ chưa làm xong, sẽ thử lại':'máy chủ không tìm thấy ảnh nào lấy được');}
+function afiTxt(){
+  if(AFI.busy)return '(app đang tự lấy ảnh lên Drive…)';
+  const L=AFI.last;
+  if(L&&sameProj(L.p,appProj())&&!L.saved)return '— app đã tự thử lúc '+hhmm(L.at)+' nhưng CHƯA lấy được: '+afiWhy();
+  return '(app tự lấy khi mở · lấy ngay: ⋯ Thêm → ⚙️ Công cụ quản trị)';
+}
+function afiDetail(){const L=AFI.last;if(!L){toast('App chưa thử tự lấy ảnh lần nào');return;}
+  alert('TỰ LẤY ẢNH DÁN TAY — dự án '+L.p+' lúc '+hhmm(L.at)+'\n• Lấy được: '+L.saved+' ảnh ('+L.rows+' dòng)\n• Dòng đã có link từ trước: '+L.skipped
+    +(L.err?('\n• Máy chủ báo: '+L.err):'')
+    +(L.failed&&L.failed.length?('\n• Không lấy được ('+L.failed.length+'):\n  - '+L.failed.slice(0,8).map(x=>String(x)).join('\n  - ')+(L.failed.length>8?'\n  …':'')):'')
+    +'\n\nBản máy chủ: '+(SRV_VER||'chưa rõ')+' · App: '+APP_VER);}
 function afiNote(){try{document.querySelectorAll('.afiTxt').forEach(e=>{e.textContent=afiTxt();});}catch(e){}}
 async function autoFixImg(p,n){
   AFI.p=p||'';AFI.n=Number(n)||0;
@@ -2626,15 +2665,17 @@ async function autoFixImg(p,n){
   const k=projKey(p),now=Date.now();
   if(now-(AFI.at[k]||0)<600000)return;
   AFI.busy=true;AFI.at[k]=now;afiNote();
-  let saved=0;
+  let saved=0;const L={p:p,at:now,saved:0,rows:0,skipped:0,failed:[],err:'',partial:false};
   try{
     for(let i=0;i<3;i++){
       const d=await post({action:'punchFixImg',proj:p,useProj:1});
-      if(!d||!d.ok||d.running)break;
-      saved+=Number(d.saved)||0;
+      if(!d||!d.ok||d.running){L.err=String((d&&d.error)||'máy chủ không trả lời đúng');break;}
+      saved+=Number(d.saved)||0;L.rows+=Number(d.rows)||0;if(i===0)L.skipped=Number(d.skipped)||0;
+      L.failed=Array.isArray(d.failed)?d.failed:[];L.partial=!!d.partial;
       if(!d.partial)break;
     }
-  }catch(e){}
+  }catch(e){L.err=String((e&&e.message)||e);}
+  L.saved=saved;L.at=Date.now();AFI.last=L;
   AFI.busy=false;afiNote();
   if(saved>0){
     toast('✅ Đã tự lấy '+saved+' ảnh dán tay lên Drive');
@@ -3220,7 +3261,7 @@ if('serviceWorker' in navigator){
     setInterval(()=>{if(document.visibilityState==='visible')reg.update();},60000);   // pl-v58: app o nen thi khong hoi
   }).catch(()=>{});
 }
-const APP_VER='pl-v59-tuanh';
+const APP_VER='pl-v59c-sec';
 try{const _vc=document.getElementById('verChip');if(_vc)_vc.textContent=APP_VER;}catch(e){}
 try{SRV_VER=localStorage.getItem('pl_srvVer')||'';}catch(e){}updSrvVer();   // pl-v53: hiện ngay bản máy chủ lần trước
 setTimeout(async()=>{
